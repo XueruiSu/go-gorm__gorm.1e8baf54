@@ -52,8 +52,10 @@ type CommaExpression struct {
 func (comma CommaExpression) Build(builder Builder) {
 	for idx, expr := range comma.Exprs {
 		if idx > 0 {
-			_, _ = builder.WriteString(", ")
+			builder.WriteByte(',')
 		}
-		expr.Build(builder)
+		if expr != nil {
+			expr.Build(builder)
+		}
 	}
 }
