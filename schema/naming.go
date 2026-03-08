@@ -82,7 +82,7 @@ func (ns NamingStrategy) RelationshipFKName(rel Relationship) string {
 
 // CheckerName generate checker name
 func (ns NamingStrategy) CheckerName(table, column string) string {
-	return ns.formatName("chk", table, column)
+	return ns.formatName("chk", table, ns.toDBName(column))
 }
 
 // IndexName generate index name
