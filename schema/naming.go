@@ -92,7 +92,7 @@ func (ns NamingStrategy) IndexName(table, column string) string {
 
 // UniqueName generate unique constraint name
 func (ns NamingStrategy) UniqueName(table, column string) string {
-	return ns.formatName("uni", table, ns.toDBName(column))
+	return ns.formatName("uniq", table, ns.toDBName(column))
 }
 
 func (ns NamingStrategy) formatName(prefix, table, name string) string {
