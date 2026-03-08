@@ -28,53 +28,66 @@ type IndexOption struct {
 
 // ParseIndexes parse schema indexes
 func (schema *Schema) ParseIndexes() []*Index {
-	indexesByName := map[string]*Index{}
-	indexes := []*Index{}
+	// TODO: Implement this function
+	if schema == nil {
+		return nil
+	}
+
+	indexMap := make(map[string]*Index)
 
 	for _, field := range schema.Fields {
-		if field.TagSettings["INDEX"] != "" || field.TagSettings["UNIQUEINDEX"] != "" {
-			fieldIndexes, err := parseFieldIndexes(field)
-			if err != nil {
-				schema.err = err
-				break
-			}
-			for _, index := range fieldIndexes {
-				idx := indexesByName[index.Name]
-				if idx == nil {
-					idx = &Index{Name: index.Name}
-					indexesByName[index.Name] = idx
-					indexes = append(indexes, idx)
-				}
-				idx.Name = index.Name
-				if idx.Class == "" {
-					idx.Class = index.Class
-				}
-				if idx.Type == "" {
-					idx.Type = index.Type
-				}
-				if idx.Where == "" {
-					idx.Where = index.Where
-				}
-				if idx.Comment == "" {
-					idx.Comment = index.Comment
-				}
-				if idx.Option == "" {
-					idx.Option = index.Option
-				}
+		indexes, err := parseFieldIndexes(field)
+		if err != nil {
+			continue
+		}
 
-				idx.Fields = append(idx.Fields, index.Fields...)
-				sort.Slice(idx.Fields, func(i, j int) bool {
-					return idx.Fields[i].Priority < idx.Fields[j].Priority
-				})
+		for _, index := range indexes {
+			if existing, ok := indexMap[index.Name]; ok {
+				// Merge fields from the same index
+				existing.Fields = append(existing.Fields, index.Fields...)
+				// Update index properties if they're set in the current field
+				if index.Class != "" {
+					existing.Class = index.Class
+				}
+				if index.Type != "" {
+					existing.Type = index.Type
+				}
+				if index.Where != "" {
+					existing.Where = index.Where
+				}
+				if index.Comment != "" {
+					existing.Comment = index.Comment
+				}
+				if index.Option != "" {
+					existing.Option = index.Option
+				}
+			} else {
+				// Create a new index entry
+				idx := &Index{
+					Name:    index.Name,
+					Class:   index.Class,
+					Type:    index.Type,
+					Where:   index.Where,
+					Comment: index.Comment,
+					Option:  index.Option,
+					Fields:  index.Fields,
+				}
+				indexMap[index.Name] = idx
 			}
 		}
 	}
-	for _, index := range indexes {
-		if index.Class == "UNIQUE" && len(index.Fields) == 1 {
-			index.Fields[0].Field.UniqueIndex = index.Name
-		}
+
+	// Convert map to slice and sort fields by priority
+	result := make([]*Index, 0, len(indexMap))
+	for _, index := range indexMap {
+		// Sort fields by priority
+		sort.Slice(index.Fields, func(i, j int) bool {
+			return index.Fields[i].Priority < index.Fields[j].Priority
+		})
+		result = append(result, index)
 	}
-	return indexes
+
+	return result
 }
 
 func (schema *Schema) LookIndex(name string) *Index {
