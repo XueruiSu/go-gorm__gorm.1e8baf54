@@ -18,11 +18,8 @@ func (from From) Build(builder Builder) {
 			if idx > 0 {
 				builder.WriteByte(',')
 			}
-
 			builder.WriteQuoted(table)
 		}
-	} else {
-		builder.WriteQuoted(currentTable)
 	}
 
 	for _, join := range from.Joins {
