@@ -96,12 +96,15 @@ func (schema Schema) LookUpFieldByBindName(bindNames []string, name string) *Fie
 	if len(bindNames) == 0 {
 		return nil
 	}
-	for i := len(bindNames) - 1; i >= 0; i-- {
-		find := strings.Join(bindNames[:i], ".") + "." + name
-		if field, ok := schema.FieldsByBindName[find]; ok {
+	
+	// Try to match the full bind path first, then progressively shorter paths
+	for i := 0; i < len(bindNames); i++ {
+		bindName := strings.Join(bindNames[i:], ".")
+		if field, ok := schema.FieldsByBindName[bindName]; ok {
 			return field
 		}
 	}
+	
 	return nil
 }
 
