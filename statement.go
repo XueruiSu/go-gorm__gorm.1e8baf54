@@ -479,20 +479,16 @@ func (stmt *Statement) BuildCondition(query interface{}, args ...interface{}) []
 
 // Build build sql with clauses names
 func (stmt *Statement) Build(clauses ...string) {
-	var firstClauseWritten bool
+	var buildNames []string
+	if len(clauses) > 0 {
+		buildNames = clauses
+	} else {
+		buildNames = stmt.BuildClauses
+	}
 
-	for _, name := range clauses {
-		if c, ok := stmt.Clauses[name]; ok {
-			if firstClauseWritten {
-				stmt.WriteByte(' ')
-			}
-
-			firstClauseWritten = true
-			if b, ok := stmt.DB.ClauseBuilders[name]; ok {
-				b(c, stmt)
-			} else {
-				c.Build(stmt)
-			}
+	for _, name := range buildNames {
+		if c, ok := stmt.Clauses[name]; ok && c.Expression != nil {
+			c.Build(stmt)
 		}
 	}
 }
