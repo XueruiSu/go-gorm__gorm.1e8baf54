@@ -270,175 +270,148 @@ func (schema *Schema) buildPolymorphicRelation(relation *Relationship, field *Fi
 func (schema *Schema) buildMany2ManyRelation(relation *Relationship, field *Field, many2many string) {
 	relation.Type = Many2Many
 
+	// Parse foreign keys and references
 	var (
-		err             error
-		joinTableFields []reflect.StructField
-		fieldsMap       = map[string]*Field{}
-		ownFieldsMap    = map[string]*Field{} // fix self join many2many
-		referFieldsMap  = map[string]*Field{}
-		joinForeignKeys = toColumns(field.TagSettings["JOINFOREIGNKEY"])
-		joinReferences  = toColumns(field.TagSettings["JOINREFERENCES"])
+		ownForeignKeys      = relation.foreignKeys
+		refForeignKeys      = relation.primaryKeys
+		ownPrimaryFields    []*Field
+		refPrimaryFields    []*Field
+		joinForeignKeys     []string
+		joinRefForeignKeys  []string
 	)
 
-	ownForeignFields := schema.PrimaryFields
-	refForeignFields := relation.FieldSchema.PrimaryFields
-
-	if len(relation.foreignKeys) > 0 {
-		ownForeignFields = []*Field{}
-		for _, foreignKey := range relation.foreignKeys {
+	// Get own primary fields
+	if len(ownForeignKeys) > 0 {
+		for _, foreignKey := range ownForeignKeys {
 			if field := schema.LookUpField(foreignKey); field != nil {
-				ownForeignFields = append(ownForeignFields, field)
+				ownPrimaryFields = append(ownPrimaryFields, field)
 			} else {
-				schema.err = fmt.Errorf("invalid foreign key: %s", foreignKey)
+				schema.err = fmt.Errorf("invalid foreign key %s for %s on field %s", foreignKey, schema.Name, field.Name)
 				return
 			}
 		}
+	} else {
+		ownPrimaryFields = schema.PrimaryFields
 	}
 
-	if len(relation.primaryKeys) > 0 {
-		refForeignFields = []*Field{}
-		for _, foreignKey := range relation.primaryKeys {
+	// Get reference primary fields
+	if len(refForeignKeys) > 0 {
+		for _, foreignKey := range refForeignKeys {
 			if field := relation.FieldSchema.LookUpField(foreignKey); field != nil {
-				refForeignFields = append(refForeignFields, field)
+				refPrimaryFields = append(refPrimaryFields, field)
 			} else {
-				schema.err = fmt.Errorf("invalid foreign key: %s", foreignKey)
+				schema.err = fmt.Errorf("invalid foreign key %s for %s on field %s", foreignKey, relation.FieldSchema.Name, field.Name)
 				return
 			}
 		}
+	} else {
+		refPrimaryFields = relation.FieldSchema.PrimaryFields
 	}
 
-	for idx, ownField := range ownForeignFields {
-		joinFieldName := cases.Title(language.Und, cases.NoLower).String(schema.Name) + ownField.Name
-		if len(joinForeignKeys) > idx {
-			joinFieldName = cases.Title(language.Und, cases.NoLower).String(joinForeignKeys[idx])
-		}
+	// Build join foreign key names
+	if len(ownPrimaryFields) == 0 {
+		schema.err = fmt.Errorf("missing primary key for %s on field %s", schema.Name, field.Name)
+		return
+	}
 
-		ownFieldsMap[joinFieldName] = ownField
-		fieldsMap[joinFieldName] = ownField
-		joinTableFields = append(joinTableFields, reflect.StructField{
-			Name:    joinFieldName,
-			PkgPath: ownField.StructField.PkgPath,
-			Type:    ownField.StructField.Type,
-			Tag: removeSettingFromTag(appendSettingFromTag(ownField.StructField.Tag, "primaryKey"),
-				"column", "autoincrement", "index", "unique", "uniqueindex"),
+	if len(refPrimaryFields) == 0 {
+		schema.err = fmt.Errorf("missing primary key for %s on field %s", relation.FieldSchema.Name, field.Name)
+		return
+	}
+
+	// Generate join table foreign key names
+	joinTableDBNames := ParseTagSetting(field.TagSettings["JOINTABLE"], ";")
+	for idx, ownField := range ownPrimaryFields {
+		joinForeignKey := schema.Name + ownField.Name
+		if len(ownPrimaryFields) == 1 {
+			joinForeignKey = inflection.Singular(schema.Name) + ownField.Name
+		}
+		if value, ok := joinTableDBNames["JOINFOREIGN"+fmt.Sprint(idx+1)]; ok {
+			joinForeignKey = value
+		} else if value, ok := joinTableDBNames["JOINFOREIGN"]; ok && len(ownPrimaryFields) == 1 {
+			joinForeignKey = value
+		}
+		joinForeignKeys = append(joinForeignKeys, joinForeignKey)
+	}
+
+	for idx, refField := range refPrimaryFields {
+		joinRefForeignKey := relation.FieldSchema.Name + refField.Name
+		if len(refPrimaryFields) == 1 {
+			joinRefForeignKey = inflection.Singular(relation.FieldSchema.Name) + refField.Name
+		}
+		if value, ok := joinTableDBNames["JOINREFERENCE"+fmt.Sprint(idx+1)]; ok {
+			joinRefForeignKey = value
+		} else if value, ok := joinTableDBNames["JOINREFERENCE"]; ok && len(refPrimaryFields) == 1 {
+			joinRefForeignKey = value
+		}
+		joinRefForeignKeys = append(joinRefForeignKeys, joinRefForeignKey)
+	}
+
+	// Create join table
+	joinTableFields := []*Field{}
+	for idx, ownField := range ownPrimaryFields {
+		joinField := &Field{
+			Name:         joinForeignKeys[idx],
+			DBName:       schema.namer.ColumnName(many2many, joinForeignKeys[idx]),
+			DataType:     ownField.DataType,
+			GORMDataType: ownField.GORMDataType,
+			Size:         ownField.Size,
+			PrimaryKey:   true,
+		}
+		if copyableDataType(ownField.DataType) {
+			joinField.DataType = ownField.DataType
+		}
+		joinTableFields = append(joinTableFields, joinField)
+	}
+
+	for idx, refField := range refPrimaryFields {
+		joinField := &Field{
+			Name:         joinRefForeignKeys[idx],
+			DBName:       schema.namer.ColumnName(many2many, joinRefForeignKeys[idx]),
+			DataType:     refField.DataType,
+			GORMDataType: refField.GORMDataType,
+			Size:         refField.Size,
+			PrimaryKey:   true,
+		}
+		if copyableDataType(refField.DataType) {
+			joinField.DataType = refField.DataType
+		}
+		joinTableFields = append(joinTableFields, joinField)
+	}
+
+	// Build join table schema
+	relation.JoinTable = &Schema{
+		Name:               cases.Title(language.English).String(many2many),
+		Table:              many2many,
+		PrimaryFields:      joinTableFields,
+		Fields:             joinTableFields,
+		FieldsByName:       map[string]*Field{},
+		FieldsByDBName:     map[string]*Field{},
+		Relationships:      Relationships{Relations: map[string]*Relationship{}},
+		namer:              schema.namer,
+		cacheStore:         schema.cacheStore,
+	}
+
+	for _, field := range joinTableFields {
+		relation.JoinTable.FieldsByName[field.Name] = field
+		relation.JoinTable.FieldsByDBName[field.DBName] = field
+	}
+
+	// Build references
+	for idx, ownField := range ownPrimaryFields {
+		relation.References = append(relation.References, &Reference{
+			PrimaryKey:    ownField,
+			ForeignKey:    joinTableFields[idx],
+			OwnPrimaryKey: true,
 		})
 	}
 
-	for idx, relField := range refForeignFields {
-		joinFieldName := cases.Title(language.Und, cases.NoLower).String(relation.FieldSchema.Name) + relField.Name
-
-		if _, ok := ownFieldsMap[joinFieldName]; ok {
-			if field.Name != relation.FieldSchema.Name {
-				joinFieldName = inflection.Singular(field.Name) + relField.Name
-			} else {
-				joinFieldName += "Reference"
-			}
-		}
-
-		if len(joinReferences) > idx {
-			joinFieldName = cases.Title(language.Und, cases.NoLower).String(joinReferences[idx])
-		}
-
-		referFieldsMap[joinFieldName] = relField
-
-		if _, ok := fieldsMap[joinFieldName]; !ok {
-			fieldsMap[joinFieldName] = relField
-			joinTableFields = append(joinTableFields, reflect.StructField{
-				Name:    joinFieldName,
-				PkgPath: relField.StructField.PkgPath,
-				Type:    relField.StructField.Type,
-				Tag: removeSettingFromTag(appendSettingFromTag(relField.StructField.Tag, "primaryKey"),
-					"column", "autoincrement", "index", "unique", "uniqueindex"),
-			})
-		}
-	}
-
-	joinTableFields = append(joinTableFields, reflect.StructField{
-		Name: cases.Title(language.Und, cases.NoLower).String(schema.Name) + field.Name,
-		Type: schema.ModelType,
-		Tag:  `gorm:"-"`,
-	})
-
-	if relation.JoinTable, err = Parse(reflect.New(reflect.StructOf(joinTableFields)).Interface(), schema.cacheStore,
-		schema.namer); err != nil {
-		schema.err = err
-	}
-	relation.JoinTable.Name = many2many
-	relation.JoinTable.Table = schema.namer.JoinTableName(many2many)
-	relation.JoinTable.PrimaryFields = make([]*Field, 0, len(relation.JoinTable.Fields))
-
-	relName := relation.Schema.Name
-	relRefName := relation.FieldSchema.Name
-	if relName == relRefName {
-		relRefName = relation.Field.Name
-	}
-
-	if _, ok := relation.JoinTable.Relationships.Relations[relName]; !ok {
-		relation.JoinTable.Relationships.Relations[relName] = &Relationship{
-			Name:        relName,
-			Type:        BelongsTo,
-			Schema:      relation.JoinTable,
-			FieldSchema: relation.Schema,
-		}
-	} else {
-		relation.JoinTable.Relationships.Relations[relName].References = []*Reference{}
-	}
-
-	if _, ok := relation.JoinTable.Relationships.Relations[relRefName]; !ok {
-		relation.JoinTable.Relationships.Relations[relRefName] = &Relationship{
-			Name:        relRefName,
-			Type:        BelongsTo,
-			Schema:      relation.JoinTable,
-			FieldSchema: relation.FieldSchema,
-		}
-	} else {
-		relation.JoinTable.Relationships.Relations[relRefName].References = []*Reference{}
-	}
-
-	// build references
-	for _, f := range relation.JoinTable.Fields {
-		if f.Creatable || f.Readable || f.Updatable {
-			// use same data type for foreign keys
-			if copyableDataType(fieldsMap[f.Name].DataType) {
-				f.DataType = fieldsMap[f.Name].DataType
-			}
-			f.GORMDataType = fieldsMap[f.Name].GORMDataType
-			if f.Size == 0 {
-				f.Size = fieldsMap[f.Name].Size
-			}
-			relation.JoinTable.PrimaryFields = append(relation.JoinTable.PrimaryFields, f)
-
-			if of, ok := ownFieldsMap[f.Name]; ok {
-				joinRel := relation.JoinTable.Relationships.Relations[relName]
-				joinRel.Field = relation.Field
-				joinRel.References = append(joinRel.References, &Reference{
-					PrimaryKey: of,
-					ForeignKey: f,
-				})
-
-				relation.References = append(relation.References, &Reference{
-					PrimaryKey:    of,
-					ForeignKey:    f,
-					OwnPrimaryKey: true,
-				})
-			}
-
-			if rf, ok := referFieldsMap[f.Name]; ok {
-				joinRefRel := relation.JoinTable.Relationships.Relations[relRefName]
-				if joinRefRel.Field == nil {
-					joinRefRel.Field = relation.Field
-				}
-				joinRefRel.References = append(joinRefRel.References, &Reference{
-					PrimaryKey: rf,
-					ForeignKey: f,
-				})
-
-				relation.References = append(relation.References, &Reference{
-					PrimaryKey: rf,
-					ForeignKey: f,
-				})
-			}
-		}
+	for idx, refField := range refPrimaryFields {
+		relation.References = append(relation.References, &Reference{
+			PrimaryKey:    refField,
+			ForeignKey:    joinTableFields[len(ownPrimaryFields)+idx],
+			OwnPrimaryKey: false,
+		})
 	}
 }
 
