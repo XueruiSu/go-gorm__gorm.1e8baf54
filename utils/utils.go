@@ -123,9 +123,24 @@ func AssertEqual(x, y interface{}) bool {
 }
 
 func ToString(value interface{}) string {
+	if value == nil {
+		return ""
+	}
+
+	// Handle driver.Valuer interface
+	if valuer, ok := value.(driver.Valuer); ok {
+		value, _ = valuer.Value()
+		if value == nil {
+			return ""
+		}
+	}
+
+	// Handle different types
 	switch v := value.(type) {
 	case string:
 		return v
+	case []byte:
+		return string(v)
 	case int:
 		return strconv.FormatInt(int64(v), 10)
 	case int8:
@@ -146,8 +161,23 @@ func ToString(value interface{}) string {
 		return strconv.FormatUint(uint64(v), 10)
 	case uint64:
 		return strconv.FormatUint(v, 10)
+	case float32:
+		return strconv.FormatFloat(float64(v), 'f', -1, 32)
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	case bool:
+		return strconv.FormatBool(v)
+	default:
+		// Use reflection for other types
+		rv := reflect.ValueOf(v)
+		if rv.Kind() == reflect.Ptr {
+			if rv.IsNil() {
+				return ""
+			}
+			return ToString(rv.Elem().Interface())
+		}
+		return fmt.Sprint(v)
 	}
-	return ""
 }
 
 const nestedRelationSplit = "__"
