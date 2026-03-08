@@ -97,71 +97,104 @@ func (schema *Schema) LookIndex(name string) *Index {
 }
 
 func parseFieldIndexes(field *Field) (indexes []Index, err error) {
-	for _, value := range strings.Split(field.Tag.Get("gorm"), ";") {
-		if value != "" {
-			v := strings.Split(value, ":")
-			k := strings.TrimSpace(strings.ToUpper(v[0]))
-			if k == "INDEX" || k == "UNIQUEINDEX" {
-				var (
-					name       string
-					tag        = strings.Join(v[1:], ":")
-					idx        = strings.IndexByte(tag, ',')
-					tagSetting = strings.Join(strings.Split(tag, ",")[1:], ",")
-					settings   = ParseTagSetting(tagSetting, ",")
-					length, _  = strconv.Atoi(settings["LENGTH"])
-				)
-
-				if idx == -1 {
-					idx = len(tag)
-				}
-
-				name = tag[0:idx]
-				if name == "" {
-					subName := field.Name
-					const key = "COMPOSITE"
-					if composite, found := settings[key]; found {
-						if len(composite) == 0 || composite == key {
-							err = fmt.Errorf(
-								"the composite tag of %s.%s cannot be empty",
-								field.Schema.Name,
-								field.Name)
-							return
-						}
-						subName = composite
-					}
-					name = field.Schema.namer.IndexName(
-						field.Schema.Table, subName)
-				}
-
-				if (k == "UNIQUEINDEX") || settings["UNIQUE"] != "" {
-					settings["CLASS"] = "UNIQUE"
-				}
-
-				priority, err := strconv.Atoi(settings["PRIORITY"])
-				if err != nil {
-					priority = 10
-				}
-
-				indexes = append(indexes, Index{
-					Name:    name,
-					Class:   settings["CLASS"],
-					Type:    settings["TYPE"],
-					Where:   settings["WHERE"],
-					Comment: settings["COMMENT"],
-					Option:  settings["OPTION"],
-					Fields: []IndexOption{{
-						Field:      field,
-						Expression: settings["EXPRESSION"],
-						Sort:       settings["SORT"],
-						Collate:    settings["COLLATE"],
-						Length:     length,
-						Priority:   priority,
-					}},
-				})
+	for _, value := range []string{field.TagSettings["INDEX"], field.TagSettings["UNIQUEINDEX"]} {
+		if value == "" {
+			continue
+		}
+		
+		isUnique := field.TagSettings["UNIQUEINDEX"] != "" && value == field.TagSettings["UNIQUEINDEX"]
+		
+		// Split by semicolon for multiple indexes
+		indexValues := strings.Split(value, ";")
+		for _, indexValue := range indexValues {
+			indexValue = strings.TrimSpace(indexValue)
+			if indexValue == "" {
+				continue
 			}
+			
+			// Parse index options
+			var (
+				indexOption = IndexOption{Field: field}
+				indexName   string
+				indexType   string
+				indexClass  string
+				indexWhere  string
+				indexComment string
+				indexOption2 string
+			)
+			
+			if isUnique {
+				indexClass = "UNIQUE"
+			}
+			
+			// Split by comma for options
+			parts := strings.Split(indexValue, ",")
+			for _, part := range parts {
+				part = strings.TrimSpace(part)
+				if part == "" {
+					continue
+				}
+				
+				// Check if it's a key:value pair
+				if strings.Contains(part, ":") {
+					kv := strings.SplitN(part, ":", 2)
+					key := strings.TrimSpace(strings.ToUpper(kv[0]))
+					val := strings.TrimSpace(kv[1])
+					
+					switch key {
+					case "CLASS":
+						indexClass = strings.ToUpper(val)
+					case "TYPE":
+						indexType = strings.ToUpper(val)
+					case "WHERE":
+						indexWhere = val
+					case "COMMENT":
+						indexComment = val
+					case "OPTION":
+						indexOption2 = val
+					case "PRIORITY":
+						if priority, err := strconv.Atoi(val); err == nil {
+							indexOption.Priority = priority
+						} else {
+							return nil, fmt.Errorf("invalid priority value: %s", val)
+						}
+					case "SORT":
+						indexOption.Sort = strings.ToUpper(val)
+					case "COLLATE":
+						indexOption.Collate = val
+					case "LENGTH":
+						if length, err := strconv.Atoi(val); err == nil {
+							indexOption.Length = length
+						} else {
+							return nil, fmt.Errorf("invalid length value: %s", val)
+						}
+					case "EXPRESSION":
+						indexOption.Expression = val
+					}
+				} else {
+					// First part without colon is the index name
+					if indexName == "" {
+						indexName = part
+					}
+				}
+			}
+			
+			// If no name specified, use field name
+			if indexName == "" {
+				indexName = field.Name
+			}
+			
+			indexes = append(indexes, Index{
+				Name:    indexName,
+				Class:   indexClass,
+				Type:    indexType,
+				Where:   indexWhere,
+				Comment: indexComment,
+				Option:  indexOption2,
+				Fields:  []IndexOption{indexOption},
+			})
 		}
 	}
-
-	err = nil
-	return
+	
+	return indexes, nil
 }
