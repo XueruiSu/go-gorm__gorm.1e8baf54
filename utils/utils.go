@@ -63,30 +63,18 @@ func CheckTruth(vals ...string) bool {
 }
 
 func ToStringKey(values ...interface{}) string {
-	results := make([]string, len(values))
-
-	for idx, value := range values {
-		if valuer, ok := value.(driver.Valuer); ok {
-			value, _ = valuer.Value()
+	var builder strings.Builder
+	for i, value := range values {
+		if i > 0 {
+			builder.WriteString(":")
 		}
-
-		switch v := value.(type) {
-		case string:
-			results[idx] = v
-		case []byte:
-			results[idx] = string(v)
-		case uint:
-			results[idx] = strconv.FormatUint(uint64(v), 10)
-		default:
-			results[idx] = "nil"
-			vv := reflect.ValueOf(v)
-			if vv.IsValid() && !vv.IsZero() {
-				results[idx] = fmt.Sprint(reflect.Indirect(vv).Interface())
-			}
+		str := ToString(value)
+		if str == "" {
+			str = fmt.Sprintf("%v", value)
 		}
+		builder.WriteString(str)
 	}
-
-	return strings.Join(results, "_")
+	return builder.String()
 }
 
 func Contains(elems []string, elem string) bool {
