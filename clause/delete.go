@@ -18,6 +18,6 @@ func (d Delete) Build(builder Builder) {
 }
 
 func (d Delete) MergeClause(clause *Clause) {
-	clause.Name = ""
+	clause.Name = d.Name()
 	clause.Expression = d
 }
