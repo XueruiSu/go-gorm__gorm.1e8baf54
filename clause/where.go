@@ -41,48 +41,11 @@ func (where Where) Build(builder Builder) {
 }
 
 func buildExprs(exprs []Expression, builder Builder, joinCond string) {
-	wrapInParentheses := false
-
 	for idx, expr := range exprs {
 		if idx > 0 {
-			if v, ok := expr.(OrConditions); ok && len(v.Exprs) == 1 {
-				builder.WriteString(OrWithSpace)
-			} else {
-				builder.WriteString(joinCond)
-			}
+			builder.WriteString(joinCond)
 		}
-
-		if len(exprs) > 1 {
-			switch v := expr.(type) {
-			case OrConditions:
-				if len(v.Exprs) == 1 {
-					if e, ok := v.Exprs[0].(Expr); ok {
-						sql := strings.ToUpper(e.SQL)
-						wrapInParentheses = strings.Contains(sql, AndWithSpace) || strings.Contains(sql, OrWithSpace)
-					}
-				}
-			case AndConditions:
-				if len(v.Exprs) == 1 {
-					if e, ok := v.Exprs[0].(Expr); ok {
-						sql := strings.ToUpper(e.SQL)
-						wrapInParentheses = strings.Contains(sql, AndWithSpace) || strings.Contains(sql, OrWithSpace)
-					}
-				}
-			case Expr:
-				sql := strings.ToUpper(v.SQL)
-				wrapInParentheses = strings.Contains(sql, AndWithSpace) || strings.Contains(sql, OrWithSpace)
-			case NamedExpr:
-				sql := strings.ToUpper(v.SQL)
-				wrapInParentheses = strings.Contains(sql, AndWithSpace) || strings.Contains(sql, OrWithSpace)
-			}
-		}
-
-		if wrapInParentheses {
-			builder.WriteByte('(')
-			expr.Build(builder)
-			builder.WriteByte(')')
-			wrapInParentheses = false
-		} else {
+		if expr != nil {
 			expr.Build(builder)
 		}
 	}
