@@ -132,6 +132,13 @@ func Or(exprs ...Expression) Expression {
 	if len(exprs) == 0 {
 		return nil
 	}
+
+	if len(exprs) == 1 {
+		if _, ok := exprs[0].(AndConditions); !ok {
+			return exprs[0]
+		}
+	}
+
 	return OrConditions{Exprs: exprs}
 }
 
