@@ -21,13 +21,7 @@ func init() {
 
 func sourceDir(file string) string {
 	dir := filepath.Dir(file)
-	dir = filepath.Dir(dir)
-
-	s := filepath.Dir(dir)
-	if filepath.Base(s) != "gorm.io" {
-		s = dir
-	}
-	return filepath.ToSlash(s) + "/"
+	return filepath.ToSlash(dir) + "/"
 }
 
 // FileWithLineNum return the file name and line number of the current file
