@@ -372,11 +372,21 @@ func (like Like) NegationBuild(builder Builder) {
 }
 
 func eqNil(value interface{}) bool {
-	if valuer, ok := value.(driver.Valuer); ok && !eqNilReflect(valuer) {
-		value, _ = valuer.Value()
+	if value == nil {
+		return true
 	}
-
-	return value == nil || eqNilReflect(value)
+	
+	reflectValue := reflect.ValueOf(value)
+	if !reflectValue.IsValid() {
+		return true
+	}
+	
+	switch reflectValue.Kind() {
+	case reflect.Ptr, reflect.Slice, reflect.Map, reflect.Chan, reflect.Func, reflect.Interface:
+		return reflectValue.IsNil()
+	}
+	
+	return false
 }
 
 func eqNilReflect(value interface{}) bool {
