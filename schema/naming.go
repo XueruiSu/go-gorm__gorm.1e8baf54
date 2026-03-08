@@ -65,10 +65,6 @@ func (ns NamingStrategy) ColumnName(table, column string) string {
 
 // JoinTableName convert string to join table name
 func (ns NamingStrategy) JoinTableName(str string) string {
-	if !ns.NoLowerCase && strings.ToLower(str) == str {
-		return ns.TablePrefix + str
-	}
-
 	if ns.SingularTable {
 		return ns.TablePrefix + ns.toDBName(str)
 	}
