@@ -26,52 +26,18 @@ type Expr struct {
 
 // Build build raw expression
 func (expr Expr) Build(builder Builder) {
-	var (
-		afterParenthesis bool
-		idx              int
-	)
-
-	for _, v := range []byte(expr.SQL) {
-		if v == '?' && len(expr.Vars) > idx {
-			if afterParenthesis || expr.WithoutParentheses {
-				if _, ok := expr.Vars[idx].(driver.Valuer); ok {
-					builder.AddVar(builder, expr.Vars[idx])
-				} else {
-					switch rv := reflect.ValueOf(expr.Vars[idx]); rv.Kind() {
-					case reflect.Slice, reflect.Array:
-						if rv.Len() == 0 {
-							builder.AddVar(builder, nil)
-						} else {
-							for i := 0; i < rv.Len(); i++ {
-								if i > 0 {
-									builder.WriteByte(',')
-								}
-								builder.AddVar(builder, rv.Index(i).Interface())
-							}
-						}
-					default:
-						builder.AddVar(builder, expr.Vars[idx])
-					}
-				}
-			} else {
-				builder.AddVar(builder, expr.Vars[idx])
-			}
-
-			idx++
-		} else {
-			if v == '(' {
-				afterParenthesis = true
-			} else {
-				afterParenthesis = false
-			}
-			builder.WriteByte(v)
-		}
+	if !expr.WithoutParentheses {
+		builder.WriteByte('(')
 	}
-
-	if idx < len(expr.Vars) {
-		for _, v := range expr.Vars[idx:] {
-			builder.AddVar(builder, sql.NamedArg{Value: v})
-		}
+	
+	builder.WriteString(expr.SQL)
+	
+	for _, v := range expr.Vars {
+		builder.AddVar(builder, v)
+	}
+	
+	if !expr.WithoutParentheses {
+		builder.WriteByte(')')
 	}
 }
 
