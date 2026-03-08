@@ -12,17 +12,15 @@ func (insert Insert) Name() string {
 
 // Build build insert clause
 func (insert Insert) Build(builder Builder) {
+	builder.WriteString("INSERT")
+	
 	if insert.Modifier != "" {
-		builder.WriteString(insert.Modifier)
 		builder.WriteByte(' ')
+		builder.WriteString(insert.Modifier)
 	}
-
-	builder.WriteString("INTO ")
-	if insert.Table.Name == "" {
-		builder.WriteQuoted(currentTable)
-	} else {
-		builder.WriteQuoted(insert.Table)
-	}
+	
+	builder.WriteString(" INTO ")
+	builder.WriteQuoted(insert.Table)
 }
 
 // MergeClause merge insert clause
