@@ -28,19 +28,21 @@ func (limit Limit) Build(builder Builder) {
 
 // MergeClause merge order by clauses
 func (limit Limit) MergeClause(clause *Clause) {
-	clause.Name = ""
-
-	if v, ok := clause.Expression.(Limit); ok {
-		if (limit.Limit == nil || *limit.Limit == 0) && v.Limit != nil {
-			limit.Limit = v.Limit
-		}
-
-		if limit.Offset == 0 && v.Offset > 0 {
-			limit.Offset = v.Offset
-		} else if limit.Offset < 0 {
-			limit.Offset = 0
+	if clause.Expression == nil {
+		clause.Expression = limit
+	} else {
+		if existingLimit, ok := clause.Expression.(Limit); ok {
+			// Merge the limit value - use new if provided, otherwise keep existing
+			if limit.Limit != nil {
+				existingLimit.Limit = limit.Limit
+			}
+			// Merge the offset value - use new if provided, otherwise keep existing
+			if limit.Offset > 0 {
+				existingLimit.Offset = limit.Offset
+			}
+			clause.Expression = existingLimit
+		} else {
+			clause.Expression = limit
 		}
 	}
-
-	clause.Expression = limit
 }
