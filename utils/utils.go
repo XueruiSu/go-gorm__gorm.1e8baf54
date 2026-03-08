@@ -55,8 +55,13 @@ func IsValidDBNameChar(c rune) bool {
 // CheckTruth check string true or not
 func CheckTruth(vals ...string) bool {
 	for _, val := range vals {
-		if val != "" && !strings.EqualFold(val, "false") {
-			return true
+		if val != "" {
+			// Convert to lowercase for case-insensitive comparison
+			lower := strings.ToLower(strings.TrimSpace(val))
+			// Check common truthy values
+			if lower == "true" || lower == "1" || lower == "yes" || lower == "t" || lower == "y" {
+				return true
+			}
 		}
 	}
 	return false
