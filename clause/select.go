@@ -29,19 +29,22 @@ func (s Select) Build(builder Builder) {
 }
 
 func (s Select) MergeClause(clause *Clause) {
-	if s.Expression != nil {
-		if s.Distinct {
-			if expr, ok := s.Expression.(Expr); ok {
-				expr.SQL = "DISTINCT " + expr.SQL
-				clause.Expression = expr
-				return
+	if clause.Expression != nil {
+		if existingSelect, ok := clause.Expression.(Select); ok {
+			// Merge with existing Select
+			if s.Distinct {
+				existingSelect.Distinct = true
 			}
+			existingSelect.Columns = append(existingSelect.Columns, s.Columns...)
+			if s.Expression != nil {
+				existingSelect.Expression = s.Expression
+			}
+			clause.Expression = existingSelect
+			return
 		}
-
-		clause.Expression = s.Expression
-	} else {
-		clause.Expression = s
 	}
+	// No existing Select clause, set this one
+	clause.Expression = s
 }
 
 // CommaExpression represents a group of expressions separated by commas.
