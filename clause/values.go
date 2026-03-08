@@ -40,6 +40,17 @@ func (values Values) Build(builder Builder) {
 
 // MergeClause merge values clauses
 func (values Values) MergeClause(clause *Clause) {
-	clause.Name = ""
-	clause.Expression = values
+	if clause.Expression == nil {
+		clause.Expression = values
+	} else if v, ok := clause.Expression.(Values); ok {
+		// Merge columns - prefer non-empty columns
+		if len(values.Columns) > 0 {
+			v.Columns = values.Columns
+		}
+		// Append values
+		v.Values = append(v.Values, values.Values...)
+		clause.Expression = v
+	} else {
+		clause.Expression = values
+	}
 }
