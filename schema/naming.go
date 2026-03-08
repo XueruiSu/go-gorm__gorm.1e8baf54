@@ -96,21 +96,36 @@ func (ns NamingStrategy) UniqueName(table, column string) string {
 }
 
 func (ns NamingStrategy) formatName(prefix, table, name string) string {
-	formattedName := strings.ReplaceAll(strings.Join([]string{
-		prefix, table, name,
-	}, "_"), ".", "_")
-
-	if ns.IdentifierMaxLength == 0 {
-		ns.IdentifierMaxLength = 64
-	}
-
-	if utf8.RuneCountInString(formattedName) > ns.IdentifierMaxLength {
+	formattedName := prefix + "_" + table + "_" + name
+	
+	if ns.IdentifierMaxLength > 0 && utf8.RuneCountInString(formattedName) > ns.IdentifierMaxLength {
+		// Create a hash of the full name for uniqueness
 		h := sha1.New()
 		h.Write([]byte(formattedName))
-		bs := h.Sum(nil)
-
-		formattedName = formattedName[0:ns.IdentifierMaxLength-8] + hex.EncodeToString(bs)[:8]
+		hashStr := hex.EncodeToString(h.Sum(nil))
+		
+		// Use first 10 characters of hash as suffix
+		hashSuffix := hashStr[:10]
+		
+		// Calculate how much space we have for the actual name
+		// Reserve space for the hash suffix
+		maxNameLen := ns.IdentifierMaxLength - len(hashSuffix)
+		
+		if maxNameLen > 0 {
+			// Truncate the formatted name and append hash
+			truncated := formattedName
+			if utf8.RuneCountInString(truncated) > maxNameLen {
+				// Truncate by rune count, not byte count
+				runes := []rune(truncated)
+				truncated = string(runes[:maxNameLen])
+			}
+			formattedName = truncated + hashSuffix
+		} else {
+			// If even the hash doesn't fit, just use the hash
+			formattedName = hashSuffix[:ns.IdentifierMaxLength]
+		}
 	}
+	
 	return formattedName
 }
 
