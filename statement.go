@@ -83,80 +83,81 @@ func (stmt *Statement) WriteQuoted(value interface{}) {
 
 // QuoteTo write quoted value to writer
 func (stmt *Statement) QuoteTo(writer clause.Writer, field interface{}) {
-	write := func(raw bool, str string) {
-		if raw {
-			writer.WriteString(str)
-		} else {
-			stmt.DB.Dialector.QuoteTo(writer, str)
-		}
-	}
-
 	switch v := field.(type) {
 	case clause.Table:
 		if v.Name == clause.CurrentTable {
 			if stmt.TableExpr != nil {
 				stmt.TableExpr.Build(stmt)
+				writer.WriteString(stmt.SQL.String())
+				stmt.SQL.Reset()
 			} else {
-				write(v.Raw, stmt.Table)
+				stmt.DB.Dialector.QuoteTo(writer, stmt.Table)
 			}
 		} else {
-			write(v.Raw, v.Name)
+			stmt.DB.Dialector.QuoteTo(writer, v.Name)
 		}
 
 		if v.Alias != "" {
-			writer.WriteByte(' ')
-			write(v.Raw, v.Alias)
+			writer.WriteString(" AS ")
+			stmt.DB.Dialector.QuoteTo(writer, v.Alias)
 		}
 	case clause.Column:
 		if v.Table != "" {
 			if v.Table == clause.CurrentTable {
-				write(v.Raw, stmt.Table)
+				if stmt.TableExpr != nil {
+					stmt.TableExpr.Build(stmt)
+					writer.WriteString(stmt.SQL.String())
+					stmt.SQL.Reset()
+				} else {
+					stmt.DB.Dialector.QuoteTo(writer, stmt.Table)
+				}
 			} else {
-				write(v.Raw, v.Table)
+				stmt.DB.Dialector.QuoteTo(writer, v.Table)
 			}
 			writer.WriteByte('.')
 		}
 
 		if v.Name == clause.PrimaryKey {
-			if stmt.Schema == nil {
-				stmt.DB.AddError(ErrModelValueRequired)
-			} else if stmt.Schema.PrioritizedPrimaryField != nil {
-				write(v.Raw, stmt.Schema.PrioritizedPrimaryField.DBName)
-			} else if len(stmt.Schema.DBNames) > 0 {
-				write(v.Raw, stmt.Schema.DBNames[0])
+			if stmt.Schema != nil && stmt.Schema.PrioritizedPrimaryField != nil {
+				stmt.DB.Dialector.QuoteTo(writer, stmt.Schema.PrioritizedPrimaryField.DBName)
 			} else {
-				stmt.DB.AddError(ErrModelAccessibleFieldsRequired) //nolint:typecheck,errcheck
+				writer.WriteString(v.Name)
 			}
+		} else if v.Name == "*" {
+			writer.WriteByte('*')
 		} else {
-			write(v.Raw, v.Name)
+			stmt.DB.Dialector.QuoteTo(writer, v.Name)
 		}
 
 		if v.Alias != "" {
 			writer.WriteString(" AS ")
-			write(v.Raw, v.Alias)
+			stmt.DB.Dialector.QuoteTo(writer, v.Alias)
 		}
-	case []clause.Column:
-		writer.WriteByte('(')
-		for idx, d := range v {
-			if idx > 0 {
-				writer.WriteByte(',')
-			}
-			stmt.QuoteTo(writer, d)
-		}
-		writer.WriteByte(')')
-	case clause.Expr:
-		v.Build(stmt)
 	case string:
-		stmt.DB.Dialector.QuoteTo(writer, v)
-	case []string:
-		writer.WriteByte('(')
-		for idx, d := range v {
-			if idx > 0 {
-				writer.WriteByte(',')
+		if table, column := matchName(v); column != "" {
+			if table != "" {
+				if table == clause.CurrentTable {
+					if stmt.TableExpr != nil {
+						stmt.TableExpr.Build(stmt)
+						writer.WriteString(stmt.SQL.String())
+						stmt.SQL.Reset()
+					} else {
+						stmt.DB.Dialector.QuoteTo(writer, stmt.Table)
+					}
+				} else {
+					stmt.DB.Dialector.QuoteTo(writer, table)
+				}
+				writer.WriteByte('.')
 			}
-			stmt.DB.Dialector.QuoteTo(writer, d)
+
+			if column == "*" {
+				writer.WriteByte('*')
+			} else {
+				stmt.DB.Dialector.QuoteTo(writer, column)
+			}
+		} else {
+			stmt.DB.Dialector.QuoteTo(writer, v)
 		}
-		writer.WriteByte(')')
 	default:
 		stmt.DB.Dialector.QuoteTo(writer, fmt.Sprint(field))
 	}
