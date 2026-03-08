@@ -15,7 +15,7 @@ type Locking struct {
 
 // Name where clause name
 func (locking Locking) Name() string {
-	return "FOR"
+	return "LOCKING"
 }
 
 // Build build where clause
